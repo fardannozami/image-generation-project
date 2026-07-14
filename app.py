@@ -164,7 +164,7 @@ with tab_edit:
 
                             # Proses Masker
                             # Ambil Alpha Channel
-                            mask_data = canvas_result.image_data[:, :, 3]
+                            mask_data = canvas_result.image_data[:, :, 3].copy()
 
                             # Ubah abu-abu jadi putih mutlak
                             mask_data[mask_data > 0] = 255
