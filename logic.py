@@ -16,11 +16,13 @@ def load_models_cached():
 
     pipe_txt2img = StableDiffusionPipeline.from_pretrained(
         "runwayml/stable-diffusion-v1-5", torch_dtype=torch.float16
-    ).to(device)
+    )
+    pipe_txt2img.enable_sequential_cpu_offload()
 
     pipe_inpaint = StableDiffusionInpaintPipeline.from_pretrained(
         "runwayml/stable-diffusion-inpainting", torch_dtype=torch.float16
-    ).to(device)
+    )
+    pipe_inpaint.enable_sequential_cpu_offload()
 
     return pipe_txt2img, pipe_inpaint
 
@@ -36,10 +38,17 @@ def generate_image(pipe, prompt, neg_prompt, seed, steps, cfg, num_images=1, sch
     ### MULAI CODE ###
 
     # Setup Generator (Seed)
-    generator = torch.Generator("cuda").manual_seed(seed)
+    generator = torch.Generator(device=pipe.device).manual_seed(seed)
 
     # Generate gambar standard
-    image = pipe(prompt, negative_prompt=neg_prompt, generator=generator, num_inference_steps=steps, guidance_scale=cfg).images[0]
+    image = pipe(
+        prompt=prompt,
+        negative_prompt=neg_prompt,
+        num_inference_steps=steps,
+        guidance_scale=cfg,
+        generator=generator,
+        num_images_per_prompt=num_images
+    ).images[0]
 
     ### SELESAI CODE ###
 
@@ -82,13 +91,17 @@ def generate_image(pipe, prompt, neg_prompt, seed, steps, cfg, num_images=1, sch
     # Set Scheduler
     pipe = set_scheduler(pipe, scheduler_name)
 
-    generator = torch.Generator("cuda").manual_seed(seed)
+    generator = torch.Generator(device=pipe.device).manual_seed(seed)
 
     # Generate Batch
-    result = []
-    for _ in range(num_images):
-        image = pipe(prompt, negative_prompt=neg_prompt, generator=generator, num_inference_steps=steps, guidance_scale=cfg).images[0]
-        result.append(image)
+    result = pipe(
+        prompt=prompt,
+        negative_prompt=neg_prompt,
+        num_inference_steps=steps,
+        guidance_scale=cfg,
+        generator=generator,
+        num_images_per_prompt=num_images
+    ).images
 
     ### SELESAI CODE ###
 
@@ -103,16 +116,21 @@ def run_inpainting(pipe, image, mask, prompt, strength):
     if image.size != mask.size:
         mask = mask.resize(image.size, resample=Image.NEAREST)
 
-    result = pipe(prompt=prompt, image=image, mask_image=mask).images[0]
+    result = pipe(
+        prompt=prompt,
+        image=image,
+        mask_image=mask,
+        strength=strength
+    ).images[0]
 
     return result
 
 def prepare_outpainting(image, expand_pixels=128):
 
-    ### MULAI CODE ###
+  ### MULAI CODE ###
     w, h = image.size
-    new_w = w + 2 * expand_pixels
-    new_h = h + 2 * expand_pixels
+    new_w = w + expand_pixels * 2
+    new_h = h + expand_pixels * 2
 
     # Safety: Resolusi kelipatan 8
     new_w -= (new_w % 8)
